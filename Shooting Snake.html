@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shooting Snake</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(to bottom right, #4b6cb7, #182848);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Arial', sans-serif;
+        }
+        #gameCanvas {
+            border-radius: 10px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+            background-color: #f0f0f0;
+        }
+        #gameOverScreen {
+            display: none;
+            position: absolute;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center">
+    <h1 class="text-4xl font-bold text-white mb-2">Shooting Snake</h1>
+    <div class="text-white mb-4 text-center text-sm">
+        <p>Use as <strong>setas</strong> para mover a cobrinha.</p>
+        <p>Pressione <strong>espaço</strong> para atirar.</p>
+        <p>Comida: <strong>+10 pontos</strong>. Inimigos: <strong>+20 pontos</strong>.</p>
+        <p>Evite paredes, seu corpo e inimigos!</p>
+    </div>
+    <div id="score" class="text-2xl font-bold text-white mb-4">Pontuação: 0</div>
+    <canvas id="gameCanvas" width="400" height="400" class="bg-white"></canvas>
+    <div id="gameOverScreen" class="flex flex-col items-center space-y-4">
+        <h2 class="text-3xl font-bold">SE FUDEUKKKK</h2>
+        <p id="finalScore" class="text-xl"></p>
+        <button id="restartButton" class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded">
+            Jogar Novamente
+        </button>
+    </div>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScore = document.getElementById('finalScore');
+        const restartButton = document.getElementById('restartButton');
+
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+        let snake = [{ x: 10, y: 10 }];
+        let food = { x: 15, y: 15 };
+        let dx = 0;
+        let dy = 0;
+        let score = 0;
+        let gameSpeed = 100;
+        let gameRunning = true;
+        let enemies = [];
+        let bullets = [];
+        let particles = [];
+        let maxEnemies = 3;
+        let lastSpawnTime = 0;
+
+        document.addEventListener('keydown', handleKeydown);
+        restartButton.addEventListener('click', restartGame);
+
+        function handleKeydown(event) {
+            if (!gameRunning) return;
+            const LEFT = 37, UP = 38, RIGHT = 39, DOWN = 40, SPACE = 32;
+            switch (event.keyCode) {
+                case LEFT:
+                    if (dx !== 1) { dx = -1; dy = 0; }
+                    break;
+                case UP:
+                    if (dy !== 1) { dx = 0; dy = -1; }
+                    break;
+                case RIGHT:
+                    if (dx !== -1) { dx = 1; dy = 0; }
+                    break;
+                case DOWN:
+                    if (dy !== -1) { dx = 0; dy = 1; }
+                    break;
+                case SPACE:
+                    shootBullet();
+                    break;
+            }
+        }
+
+        function shootBullet() {
+            if (!gameRunning) return;
+            bullets.push({
+                x: snake[0].x,
+                y: snake[0].y,
+                dx: dx,
+                dy: dy,
+                trail: []
+            });
+        }
+
+        function spawnEnemy() {
+            if (enemies.length >= maxEnemies) return;
+            const edges = [
+                { x: Math.floor(Math.random() * tileCount), y: 0 },
+                { x: Math.floor(Math.random() * tileCount), y: tileCount - 1 },
+                { x: 0, y: Math.floor(Math.random() * tileCount) },
+                { x: tileCount - 1, y: Math.floor(Math.random() * tileCount) }
+            ];
+            const edge = edges[Math.floor(Math.random() * edges.length)];
+            enemies.push({ x: edge.x, y: edge.y });
+        }
+
+        function createExplosion(x, y) {
+            for (let i = 0; i < 10; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    dx: (Math.random() - 0.5) * 0.2,
+                    dy: (Math.random() - 0.5) * 0.2,
+                    size: Math.random() * 5 + 2,
+                    life: 20
+                });
+            }
+        }
+
+        function drawGame() {
+            if (!gameRunning) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Move a cobrinha
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            snake.unshift(head);
+
+            // Verifica se comeu a comida
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreDisplay.textContent = `Pontuação: ${score}`;
+                generateFood();
+                // Aumenta número máximo de inimigos a cada 100 pontos
+                if (score % 100 === 0) {
+                    maxEnemies += 1;
+                }
+            } else {
+                snake.pop();
+            }
+
+            // Desenha a cobrinha
+            snake.forEach((segment, index) => {
+                ctx.fillStyle = index === 0 
+                    ? 'rgba(34, 197, 94, 1)' 
+                    : `rgba(34, 197, 94, ${1 - index * 0.05})`;
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetX = 3;
+                ctx.shadowOffsetY = 3;
+                ctx.fillRect(segment.x * gridSize, segment.y * gridSize, gridSize - 2, gridSize - 2);
+                ctx.shadowBlur = 0;
+            });
+
+            // Desenha a comida
+            ctx.fillStyle = 'red';
+            ctx.shadowColor = 'rgba(255, 0, 0, 0.7)';
+            ctx.shadowBlur = 15;
+            ctx.beginPath();
+            ctx.arc(
+                food.x * gridSize + gridSize / 2,
+                food.y * gridSize + gridSize / 2,
+                gridSize / 2 - 1,
+                0,
+                Math.PI * 2
+            );
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Move e desenha projéteis com rastro
+            bullets = bullets.filter(bullet => {
+                bullet.x += bullet.dx;
+                bullet.y += bullet.dy;
+                bullet.trail.push({ x: bullet.x, y: bullet.y });
+                if (bullet.trail.length > 5) bullet.trail.shift();
+
+                if (bullet.x < 0 || bullet.x >= tileCount || bullet.y < 0 || bullet.y >= tileCount) {
+                    return false;
+                }
+
+                // Desenha rastro
+                bullet.trail.forEach((pos, index) => {
+                    ctx.fillStyle = `rgba(255, 255, 0, ${0.2 * (index + 1) / bullet.trail.length})`;
+                    ctx.beginPath();
+                    ctx.arc(
+                        pos.x * gridSize + gridSize / 2,
+                        pos.y * gridSize + gridSize / 2,
+                        gridSize / 4 - index * 0.5,
+                        0,
+                        Math.PI * 2
+                    );
+                    ctx.fill();
+                });
+
+                // Desenha projétil
+                ctx.fillStyle = 'yellow';
+                ctx.shadowColor = 'rgba(255, 255, 0, 0.8)';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.arc(
+                    bullet.x * gridSize + gridSize / 2,
+                    bullet.y * gridSize + gridSize / 2,
+                    gridSize / 4,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                return true;
+            });
+
+            // Move e desenha inimigos
+            enemies = enemies.filter(enemy => {
+                const dx = snake[0].x - enemy.x;
+                const dy = snake[0].y - enemy.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                if (distance > 0) {
+                    enemy.x += (dx / distance) * 0.05;
+                    enemy.y += (dy / distance) * 0.05;
+                }
+
+                // Desenha inimigo como "fantasminha"
+                ctx.fillStyle = 'purple';
+                ctx.beginPath();
+                ctx.arc(
+                    enemy.x * gridSize + gridSize / 2,
+                    enemy.y * gridSize + gridSize / 2,
+                    gridSize / 2,
+                    Math.PI,
+                    2 * Math.PI
+                );
+                ctx.lineTo(enemy.x * gridSize + gridSize, enemy.y * gridSize + gridSize);
+                ctx.lineTo(enemy.x * gridSize, enemy.y * gridSize + gridSize);
+                ctx.closePath();
+                ctx.fill();
+
+                // Olhos do inimigo
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(
+                    enemy.x * gridSize + gridSize / 3,
+                    enemy.y * gridSize + gridSize / 3,
+                    gridSize / 8,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.arc(
+                    enemy.x * gridSize + 2 * gridSize / 3,
+                    enemy.y * gridSize + gridSize / 3,
+                    gridSize / 8,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(
+                    enemy.x * gridSize + gridSize / 3,
+                    enemy.y * gridSize + gridSize / 3,
+                    gridSize / 16,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.arc(
+                    enemy.x * gridSize + 2 * gridSize / 3,
+                    enemy.y * gridSize + gridSize / 3,
+                    gridSize / 16,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+
+                // Verifica colisão com a cobrinha
+                if (Math.abs(enemy.x - head.x) < 0.5 && Math.abs(enemy.y - head.y) < 0.5) {
+                    gameOver();
+                    return false;
+                }
+
+                // Verifica colisão com projéteis
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    if (Math.abs(enemy.x - bullets[i].x) < 0.5 && Math.abs(enemy.y - bullets[i].y) < 0.5) {
+                        score += 20;
+                        scoreDisplay.textContent = `Pontuação: ${score}`;
+                        createExplosion(enemy.x, enemy.y);
+                        bullets.splice(i, 1);
+                        return false;
+                    }
+                }
+                return true;
+            });
+
+            // Desenha e atualiza partículas da explosão
+            particles = particles.filter(particle => {
+                particle.x += particle.dx;
+                particle.y += particle.dy;
+                particle.life--;
+                particle.size *= 0.95;
+
+                ctx.fillStyle = `rgba(255, 165, 0, ${particle.life / 20})`;
+                ctx.beginPath();
+                ctx.arc(
+                    particle.x * gridSize + gridSize / 2,
+                    particle.y * gridSize + gridSize / 2,
+                    particle.size,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+                return particle.life > 0;
+            });
+
+            // Verifica colisão com paredes
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+                gameOver();
+                return;
+            }
+
+            // Verifica colisão com o próprio corpo
+            for (let i = 1; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // Gera inimigos a cada 7 segundos
+            const currentTime = performance.now();
+            if (currentTime - lastSpawnTime > 7000) {
+                spawnEnemy();
+                lastSpawnTime = currentTime;
+            }
+        }
+
+        function generateFood() {
+            food.x = Math.floor(Math.random() * tileCount);
+            food.y = Math.floor(Math.random() * tileCount);
+            snake.forEach(segment => {
+                if (food.x === segment.x && food.y === segment.y) {
+                    generateFood();
+                }
+            });
+            enemies.forEach(enemy => {
+                if (food.x === Math.floor(enemy.x) && food.y === Math.floor(enemy.y)) {
+                    generateFood();
+                }
+            });
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            gameOverScreen.style.display = 'block';
+            finalScore.textContent = `Pontuação Final: ${score}`;
+        }
+
+        function restartGame() {
+            snake = [{ x: 10, y: 10 }];
+            dx = 0;
+            dy = 0;
+            score = 0;
+            scoreDisplay.textContent = `Pontuação: ${score}`;
+            gameOverScreen.style.display = 'none';
+            gameRunning = true;
+            enemies = [];
+            bullets = [];
+            particles = [];
+            maxEnemies = 3;
+            lastSpawnTime = performance.now();
+            generateFood();
+            gameLoop();
+        }
+
+        function gameLoop() {
+            if (gameRunning) {
+                drawGame();
+                setTimeout(gameLoop, gameSpeed);
+            }
+        }
+
+        generateFood();
+        lastSpawnTime = performance.now();
+        gameLoop();
+    </script>
+</body>
+</html>
